@@ -112,6 +112,15 @@ def render_chat(key: str, placeholder: str, prefix: str = ""):
 with tab1:
     st.subheader("知识库问答")
     st.write("基于课程资料回答你的问题，答案会标注资料来源。可关闭侧边栏 RAG 开关对比效果。")
+    # 支持通过 URL 参数直接提问：/?q=问题（便于演示和分享，只对当前会话首次生效）
+    q_param = st.query_params.get("q")
+    if q_param and not st.session_state.get("messages_qa"):
+        with st.spinner("思考中…"):
+            res = answer(q_param, collection if use_rag else None, use_rag=use_rag)
+        st.session_state["messages_qa"] = [
+            {"role": "user", "content": q_param},
+            {"role": "assistant", "content": res["answer"], "sources": res["sources"]},
+        ]
     render_chat("qa", "例如：RAG 的基本流程是什么？")
 
 with tab2:
