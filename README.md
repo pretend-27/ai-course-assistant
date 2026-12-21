@@ -39,10 +39,14 @@
 5. 运行自动评测（可选）：
 
    ```bash
+   # 默认用轻量模型 qwen:1.8b（快）
    python eval/evaluate.py
+   # 用主力模型评测（更准，耗时更长）
+   python eval/evaluate.py --model qwen3.5-9b-local
    ```
 
    结果输出到 `eval/results.csv`、`eval/summary.csv` 和 `eval/results.png`。
+   评测含"有 RAG / 无 RAG"两组对照，共 44 次调用。
 
 ## 功能说明
 
