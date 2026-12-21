@@ -11,10 +11,10 @@ ENV/
 pip-log.txt
 pip-delete-this-directory.txt
 
-# 数据与向量库（体积大，评测集与示例资料除外）
+# 数据与向量库（体积大，示例资料文本除外）
 data/chroma_db/
 data/raw/*
-!data/raw/course_notes.txt
+!data/raw/*.txt
 
 # 系统文件
 .DS_Store
