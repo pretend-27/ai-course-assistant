@@ -69,7 +69,7 @@ def retrieve(collection: chromadb.Collection, query: str, top_k: int = TOP_K) ->
 
 
 def answer(question: str, collection=None, use_rag: bool = True,
-           history: list[dict] | None = None) -> dict:
+           history: list[dict] | None = None, model: str | None = None) -> dict:
     """回答问题。use_rag=False 即为消融实验中的"无 RAG"对照组。
 
     返回 {"answer": 回答文本, "sources": 来源列表, "context": 检索上下文}
@@ -94,10 +94,15 @@ def answer(question: str, collection=None, use_rag: bool = True,
         system = NO_RAG_PROMPT
     messages.append({"role": "user", "content": user_content})
 
+    chosen = model or LLM_MODEL
+    # 对推理模型关闭思考链，显著加快响应且避免答案被思考内容污染
+    options = {"temperature": TEMPERATURE}
+    if "qwen3" in chosen:
+        options["think"] = False
     response = ollama.chat(
-        model=LLM_MODEL,
+        model=chosen,
         messages=[{"role": "system", "content": system}] + messages,
-        options={"temperature": TEMPERATURE},
+        options=options,
     )
     content = response["message"]["content"]
     # qwen3.5 是推理模型，可能把 <think>...</think> 思考过程一起输出，

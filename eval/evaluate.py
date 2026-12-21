@@ -9,6 +9,7 @@
     python eval/evaluate.py
 输出：eval/results.csv 与 eval/results.png，全部可由本脚本复现。
 """
+import argparse
 import json
 import sys
 import time
@@ -59,12 +60,13 @@ def refusal_hit(answer_text: str) -> bool:
     return any(s in answer_text for s in signals)
 
 
-def run_group(name: str, cases: list[dict], collection, use_rag: bool) -> list[dict]:
+def run_group(name: str, cases: list[dict], collection, use_rag: bool, model: str) -> list[dict]:
     """跑一组评测，返回逐条结果。"""
     rows = []
     for case in cases:
         t0 = time.time()
-        res = answer(case["question"], collection if use_rag else None, use_rag=use_rag)
+        res = answer(case["question"], collection if use_rag else None,
+                     use_rag=use_rag, model=model)
         latency = time.time() - t0
         text = res["answer"]
         is_failure = case["category"] == "failure"
@@ -104,15 +106,20 @@ def summarize(rows: list[dict], group: str) -> dict:
 
 
 def main():
+    parser = argparse.ArgumentParser(description="课程学习助手自动评测")
+    parser.add_argument("--model", default="qwen:1.8b",
+                        help="评测所用模型，默认 qwen:1.8b（轻量快速）；可传 qwen3.5-9b-local")
+    args = parser.parse_args()
+
     EVAL_DIR.mkdir(exist_ok=True)
     cases = json.loads((EVAL_DIR / "eval_set.json").read_text(encoding="utf-8"))
-    print(f"加载评测集：{len(cases)} 条")
+    print(f"加载评测集：{len(cases)} 条，评测模型：{args.model}")
     collection = build_or_load_collection()
 
     print("\n=== 对照组：无 RAG ===")
-    rows_a = run_group("无RAG", cases, collection, use_rag=False)
+    rows_a = run_group("无RAG", cases, collection, use_rag=False, model=args.model)
     print("\n=== 实验组：有 RAG ===")
-    rows_b = run_group("有RAG", cases, collection, use_rag=True)
+    rows_b = run_group("有RAG", cases, collection, use_rag=True, model=args.model)
 
     all_rows = rows_a + rows_b
     pd.DataFrame(all_rows).to_csv(EVAL_DIR / "results.csv", index=False, encoding="utf-8-sig")
