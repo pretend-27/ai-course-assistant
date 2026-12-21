@@ -42,12 +42,16 @@ with st.sidebar:
             else:
                 build_index(chunks, rebuild=True)
                 st.success(f"构建完成：{len(chunks)} 个片段")
+                st.rerun()  # 重建后刷新，重新获取新集合，避免旧对象失效
     st.caption("首次使用需先构建知识库；资料更新后需重建。")
 
 
-@st.cache_resource
 def get_collection():
-    """加载已持久化的向量库（只加载一次，避免重复建立连接）。"""
+    """实时获取已持久化的向量库。
+
+    不用 st.cache_resource 缓存：知识库重建（删除并新建集合）后，
+    缓存的旧集合对象会失效并报 NotFoundError，因此每次重新获取。
+    """
     import chromadb
     from chromadb.config import Settings
     if not (CHROMA_DIR / "chroma.sqlite3").exists():
@@ -63,7 +67,14 @@ def get_collection():
 
 collection = get_collection()
 
-if collection is None or collection.count() == 0:
+# 集合对象可能因重建而失效，调用 count() 时兜底处理
+try:
+    kb_ready = collection is not None and collection.count() > 0
+except Exception:
+    kb_ready = False
+    collection = get_collection()  # 再取一次，拿到新集合
+
+if not kb_ready:
     st.warning("⚠️ 知识库尚未构建。请先把课程资料放入 `data/raw/`，再点击侧边栏的「构建知识库」。")
     st.info("支持 txt / docx / pdf 格式。没有资料时也可以先关闭 RAG 直接用模型问答。")
 
