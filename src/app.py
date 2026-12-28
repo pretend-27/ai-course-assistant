@@ -173,8 +173,38 @@ def _show_sources(message: dict):
         st.caption("来源：" + "、".join(message["sources"]))
 
 
+def _ask_and_render(msgs: list, prompt: str, prefix: str):
+    """向助手提问并把本轮问答写入对话历史，同时渲染这一轮。"""
+    full_q = prefix + prompt
+    with st.chat_message("user"):
+        st.markdown(prompt)
+    hist = [{"role": m["role"], "content": m["content"]} for m in msgs]
+    with st.chat_message("assistant"):
+        with st.spinner("检索资料并生成回答中…"):
+            res = answer(full_q, collection if use_rag else None,
+                         use_rag=use_rag, history=hist,
+                         retrieval_mode=retrieval_mode)
+        st.markdown(res["answer"])
+        msg = {"role": "assistant", "content": res["answer"],
+               "sources": res["sources"], "hits": res.get("hits", [])}
+        _show_sources(msg)
+    msgs.append({"role": "user", "content": prompt})
+    msgs.append(msg)
+
+
+def example_buttons(key: str, examples: list[str]):
+    """一键提问示例按钮：点击后直接把该问题交给助手回答。"""
+    st.caption("⚡ 试试这些问题（点击即可提问）：")
+    cols = st.columns(2)
+    for i, q in enumerate(examples):
+        with cols[i % 2]:
+            if st.button(q, key=f"ex_{key}_{i}", use_container_width=True):
+                st.session_state[f"pending_{key}"] = q
+                st.rerun()
+
+
 def render_chat(key: str, placeholder: str, prefix: str = ""):
-    """通用对话渲染逻辑，支持多轮上下文与片段级引用。"""
+    """通用对话渲染逻辑，支持多轮上下文、片段级引用与示例按钮触发。"""
     if f"messages_{key}" not in st.session_state:
         st.session_state[f"messages_{key}"] = []
     msgs = st.session_state[f"messages_{key}"]
@@ -183,27 +213,21 @@ def render_chat(key: str, placeholder: str, prefix: str = ""):
             st.markdown(m["content"])
             if m["role"] == "assistant":
                 _show_sources(m)
-    if prompt := st.chat_input(placeholder, key=f"input_{key}"):
-        full_q = prefix + prompt
-        with st.chat_message("user"):
-            st.markdown(prompt)
-        hist = [{"role": m["role"], "content": m["content"]} for m in msgs]
-        with st.chat_message("assistant"):
-            with st.spinner("检索资料并生成回答中…"):
-                res = answer(full_q, collection if use_rag else None,
-                             use_rag=use_rag, history=hist,
-                             retrieval_mode=retrieval_mode)
-            st.markdown(res["answer"])
-            msg = {"role": "assistant", "content": res["answer"],
-                   "sources": res["sources"], "hits": res.get("hits", [])}
-            _show_sources(msg)
-        msgs.append({"role": "user", "content": prompt})
-        msgs.append(msg)
+    pending = st.session_state.pop(f"pending_{key}", None)
+    prompt = st.chat_input(placeholder, key=f"input_{key}")
+    if pending or prompt:
+        _ask_and_render(msgs, pending or prompt, prefix)
 
 
 with tab1:
     st.subheader("知识库问答")
     st.write("基于课程资料回答你的问题，答案标注来源并附可展开的依据片段；侧边栏可切换检索策略与有/无 RAG 对照。")
+    example_buttons("qa", [
+        "RAG 的基本流程是什么？",
+        "RAG 和模型微调有什么区别？",
+        "什么是过拟合？如何防止？",
+        "Transformer 的核心思想是什么？",
+    ])
     # 支持通过 URL 参数直接提问：/?q=问题（便于演示和分享，只对当前会话首次生效）
     q_param = st.query_params.get("q")
     if q_param and not st.session_state.get("messages_qa"):
@@ -302,6 +326,12 @@ with tab2:
     st.subheader("知识点讲解")
     st.write("输入一个概念，助手会用结构化方式讲解其定义、要点与应用场景。")
     depth = st.select_slider("讲解深度", ["简明", "标准", "深入"], value="标准")
+    example_buttons("explain", [
+        "Transformer 注意力机制",
+        "过拟合",
+        "提示工程",
+        "智能体 ReAct",
+    ])
     render_chat(
         "explain", "例如：什么是 Transformer 注意力机制？",
         prefix=f"请以「{depth}」的深度，从定义、核心要点、应用场景三个方面讲解：",
@@ -311,6 +341,12 @@ with tab2:
 with tab3:
     st.subheader("习题解析")
     st.write("输入题目，助手会分步给出解题思路，而不是只给答案。")
+    example_buttons("exercise", [
+        "为什么 RAG 能减少大模型幻觉？",
+        "对比向量检索与 BM25 的优缺点",
+        "梯度下降与反向传播是什么关系？",
+        "解释准确率、召回率与 F1 的区别",
+    ])
     render_chat(
         "exercise", "例如：请解析这道关于向量检索的题目…",
         prefix="请分步讲解这道题的解题思路，并说明用到的知识点：",
